@@ -100,11 +100,20 @@ func TestFields(t *testing.T) {
 }
 
 func TestSeq(t *testing.T) {
+	add := func(a, b int) int { return a + b }
+
 	t.Run("maps each item to a value of another type", func(t *testing.T) {
-		got, err := aoc.Lines("3\n4\n5\n").Map(strconv.Atoi).Collect()
-		if err != nil {
-			t.Fatalf("Collect failed: %v", err)
+		length := func(s string) int { return len(s) }
+
+		got := collect(t, aoc.Lines("ab\ncde\n\n").Map(length))
+
+		if diff := cmp.Diff([]int{2, 3, 0}, got); diff != "" {
+			t.Errorf("items mismatch (-want +got):\n%s", diff)
 		}
+	})
+
+	t.Run("maps each item with a step that can fail", func(t *testing.T) {
+		got := collect(t, aoc.Lines("3\n4\n5\n").TryMap(strconv.Atoi))
 
 		if diff := cmp.Diff([]int{3, 4, 5}, got); diff != "" {
 			t.Errorf("items mismatch (-want +got):\n%s", diff)
@@ -120,7 +129,7 @@ func TestSeq(t *testing.T) {
 			return n, nil
 		}
 
-		_, err := aoc.Lines("2\n4\n5\n6\n").Map(strconv.Atoi).Map(rejectOdd).Collect()
+		_, err := aoc.Lines("2\n4\n5\n6\n").TryMap(strconv.Atoi).TryMap(rejectOdd).Collect()
 
 		if !errors.Is(err, errOdd) {
 			t.Fatalf("got error %v, want it to wrap %v", err, errOdd)
@@ -132,12 +141,12 @@ func TestSeq(t *testing.T) {
 
 	t.Run("does not call later steps after a step fails", func(t *testing.T) {
 		var seen []int
-		record := func(n int) (int, error) {
+		record := func(n int) int {
 			seen = append(seen, n)
-			return n, nil
+			return n
 		}
 
-		_, err := aoc.Lines("1\nx\n3\n").Map(strconv.Atoi).Map(record).Collect()
+		_, err := aoc.Lines("1\nx\n3\n").TryMap(strconv.Atoi).Map(record).Collect()
 
 		if err == nil {
 			t.Fatal("Collect succeeded, want an error")
@@ -149,10 +158,10 @@ func TestSeq(t *testing.T) {
 
 	t.Run("names the position in each level of nested sequences", func(t *testing.T) {
 		parseSection := func(s string) ([]int, error) {
-			return aoc.Lines(s).Map(strconv.Atoi).Collect()
+			return aoc.Lines(s).TryMap(strconv.Atoi).Collect()
 		}
 
-		_, err := aoc.Sections("1\n2\n\n3\nx\n").Map(parseSection).Collect()
+		_, err := aoc.Sections("1\n2\n\n3\nx\n").TryMap(parseSection).Collect()
 
 		if err == nil {
 			t.Fatal("Collect succeeded, want an error")
@@ -163,44 +172,48 @@ func TestSeq(t *testing.T) {
 		}
 	})
 
-	t.Run("sums a value computed from each item", func(t *testing.T) {
-		length := func(s string) int { return len(s) }
-
-		got, err := aoc.Lines("ab\ncde\n\n").Sum(length)
+	t.Run("folds the items into one value, from the initial value", func(t *testing.T) {
+		got, err := aoc.Lines("1\n2\n4\n").TryMap(strconv.Atoi).Fold(10, add)
 		if err != nil {
-			t.Fatalf("Sum failed: %v", err)
+			t.Fatalf("Fold failed: %v", err)
 		}
 
-		if got != 5 {
-			t.Errorf("got %d, want 5", got)
+		if got != 17 {
+			t.Errorf("got %d, want 17", got)
 		}
 	})
 
-	t.Run("counts the items that match a condition", func(t *testing.T) {
-		isEven := func(n int) bool { return n%2 == 0 }
+	t.Run("returns the error of a failed step from Fold, as from Collect", func(t *testing.T) {
+		_, err := aoc.Lines("1\nx\n").TryMap(strconv.Atoi).Fold(0, add)
 
-		got, err := aoc.Lines("1\n2\n4\n").Map(strconv.Atoi).Count(isEven)
-		if err != nil {
-			t.Fatalf("Count failed: %v", err)
-		}
-
-		if got != 2 {
-			t.Errorf("got %d, want 2", got)
-		}
-	})
-
-	t.Run("returns the error of a failed step from Sum and Count, as from Collect", func(t *testing.T) {
-		numbers := aoc.Lines("1\nx\n").Map(strconv.Atoi)
 		want := `line 2: strconv.Atoi: parsing "x": invalid syntax`
-
-		_, err := numbers.Sum(func(n int) int { return n })
 		if err == nil || err.Error() != want {
-			t.Errorf("Sum: got error %v, want %q", err, want)
+			t.Errorf("got error %v, want %q", err, want)
 		}
+	})
 
-		_, err = numbers.Count(func(n int) bool { return true })
+	t.Run("takes the first items", func(t *testing.T) {
+		got := collect(t, aoc.Lines("a\nb\nc\n").Take(2))
+
+		if diff := cmp.Diff([]string{"a", "b"}, got); diff != "" {
+			t.Errorf("items mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("fails when it must take more items than the sequence has", func(t *testing.T) {
+		_, err := aoc.Lines("a\nb\n").Take(3).Collect()
+
+		if want := "got 2 lines, want 3"; err == nil || err.Error() != want {
+			t.Errorf("got error %v, want %q", err, want)
+		}
+	})
+
+	t.Run("returns the error of a failed step among the items to take", func(t *testing.T) {
+		_, err := aoc.Lines("1\nx\n3\n").TryMap(strconv.Atoi).Take(2).Collect()
+
+		want := `line 2: strconv.Atoi: parsing "x": invalid syntax`
 		if err == nil || err.Error() != want {
-			t.Errorf("Count: got error %v, want %q", err, want)
+			t.Errorf("got error %v, want %q", err, want)
 		}
 	})
 }

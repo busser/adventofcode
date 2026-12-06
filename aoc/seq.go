@@ -6,12 +6,13 @@ import (
 	"strings"
 )
 
-// Seq is a sequence of parsed items. A failed step stops the sequence, and
-// [Seq.Collect], [Seq.Sum], or [Seq.Count] returns the error. Make a Seq with [Lines], [Sections], [Split], or
-// [Fields].
+// Seq is a sequence of items, built as a pipeline of steps. A failed step
+// stops the sequence, and [Seq.Collect] or [Seq.Fold] returns the error. Make a
+// Seq with [Lines], [Sections], [Split], or [Fields].
 type Seq[T any] struct {
-	// unit names one item of the source text in errors, for example "line".
-	unit  string
+	// unit names one item in errors, for example "line".
+	unit string
+	// items yields at most one error, as its last pair.
 	items iter.Seq2[T, error]
 }
 
@@ -60,13 +61,23 @@ func newSeq(unit string, items iter.Seq[string]) Seq[string] {
 	}
 }
 
-// Map returns the sequence of f applied to each item of s. If f fails, the
-// sequence stops there.
-func (s Seq[T]) Map[U any](f func(T) (U, error)) Seq[U] {
+// Map returns the sequence of f applied to each item of s.
+func (s Seq[T]) Map[U any](f func(T) U) Seq[U] {
+	return s.TryMap(func(item T) (U, error) {
+		return f(item), nil
+	})
+}
+
+// TryMap returns the sequence of f applied to each item of s. If f fails, the
+// sequence stops there. Its error has the position of the item that failed, for
+// example "line 12: ...".
+func (s Seq[T]) TryMap[U any](f func(T) (U, error)) Seq[U] {
 	return Seq[U]{
 		unit: s.unit,
 		items: func(yield func(U, error) bool) {
+			position := 0
 			for item, err := range s.items {
+				position++
 				if err != nil {
 					var zero U
 					yield(zero, err)
@@ -74,7 +85,12 @@ func (s Seq[T]) Map[U any](f func(T) (U, error)) Seq[U] {
 				}
 
 				mapped, err := f(item)
-				if !yield(mapped, err) || err != nil {
+				if err != nil {
+					var zero U
+					yield(zero, fmt.Errorf("%s %d: %w", s.unit, position, err))
+					return
+				}
+				if !yield(mapped, nil) {
 					return
 				}
 			}
@@ -82,55 +98,76 @@ func (s Seq[T]) Map[U any](f func(T) (U, error)) Seq[U] {
 	}
 }
 
-// Collect returns the items of s. If a step failed, Collect returns its error,
-// with the position of the item that failed, for example "line 12: ...".
+// Take returns the first n items of s. If s has fewer than n items, the
+// sequence fails after the last one. Take does not run the steps of s on the
+// items after the first n.
+func (s Seq[T]) Take(n int) Seq[T] {
+	return Seq[T]{
+		unit: s.unit,
+		items: func(yield func(T, error) bool) {
+			if n <= 0 {
+				return
+			}
+
+			taken := 0
+			for item, err := range s.items {
+				if err != nil {
+					yield(item, err)
+					return
+				}
+				taken++
+				if !yield(item, nil) || taken == n {
+					return
+				}
+			}
+
+			var zero T
+			yield(zero, fmt.Errorf("got %d %ss, want %d", taken, s.unit, n))
+		},
+	}
+}
+
+// GroupBy returns the items of s, grouped by the key that f gives each one.
+// The items of a group keep their order in s.
+func (s Seq[T]) GroupBy[K comparable](key func(T) K) Dict[K, []T] {
+	groups := Dict[K, []T]{values: make(map[K][]T)}
+	for item, err := range s.items {
+		if err != nil {
+			return Dict[K, []T]{err: err}
+		}
+
+		k := key(item)
+		if _, seen := groups.values[k]; !seen {
+			groups.keys = append(groups.keys, k)
+		}
+		groups.values[k] = append(groups.values[k], item)
+	}
+	return groups
+}
+
+// Collect returns the items of s. If a step failed, Collect returns its error.
 func (s Seq[T]) Collect() ([]T, error) {
 	var items []T
-	err := s.each(func(item T) {
+	for item, err := range s.items {
+		if err != nil {
+			return nil, err
+		}
 		items = append(items, item)
-	})
-	if err != nil {
-		return nil, err
 	}
 	return items, nil
 }
 
-// Sum returns the sum of f applied to each item of s. If a step failed, Sum
-// returns its error, as Collect does.
-func (s Seq[T]) Sum(f func(T) int) (int, error) {
-	sum := 0
-	err := s.each(func(item T) {
-		sum += f(item)
-	})
-	if err != nil {
-		return 0, err
-	}
-	return sum, nil
-}
-
-// Count returns the number of items of s for which f returns true. If a step
-// failed, Count returns its error, as Collect does.
-func (s Seq[T]) Count(f func(T) bool) (int, error) {
-	count := 0
-	err := s.each(func(item T) {
-		if f(item) {
-			count++
-		}
-	})
-	if err != nil {
-		return 0, err
-	}
-	return count, nil
-}
-
-func (s Seq[T]) each(visit func(T)) error {
-	position := 0
+// Fold returns the value that results from f applied to each item of s in
+// turn. The first call of f gets initial, and each later call gets the result
+// of the call before it. If a step failed, Fold returns its error.
+func (s Seq[T]) Fold[A any](initial A, f func(A, T) A) (A, error) {
+	accumulated := initial
 	for item, err := range s.items {
-		position++
 		if err != nil {
-			return fmt.Errorf("%s %d: %w", s.unit, position, err)
+			var zero A
+			return zero, err
 		}
-		visit(item)
+		accumulated = f(accumulated, item)
 	}
-	return nil
+	return accumulated, nil
 }

@@ -4,8 +4,8 @@
 //
 //	func PartOne(input string) (int, error)
 //
-// A parser is a function with the shape func(string) (T, error). [Seq.Map]
+// A parser is a function with the shape func(string) (T, error). [Seq.TryMap]
 // takes a parser, and [Ints] and strconv.Atoi are parsers, so they compose:
 //
-//	rows, err := aoc.Lines(input).Map(aoc.Ints).Collect()
+//	rows, err := aoc.Lines(input).TryMap(aoc.Ints).Collect()
 package aoc

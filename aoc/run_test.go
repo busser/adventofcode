@@ -11,7 +11,7 @@ import (
 // testdata/numbers.txt holds the lines "3", "4" and "5".
 
 func sumOfLines(input string) (int, error) {
-	numbers, err := aoc.Lines(input).Map(strconv.Atoi).Collect()
+	numbers, err := aoc.Lines(input).TryMap(strconv.Atoi).Collect()
 	if err != nil {
 		return 0, err
 	}

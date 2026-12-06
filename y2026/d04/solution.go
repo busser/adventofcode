@@ -10,7 +10,11 @@ import (
 
 // PartOne solves the first problem of day 4 of Advent of Code 2026.
 func PartOne(input string) (int, error) {
-	return aoc.Lines(input).Map(parseBarcode).Map(barcode.findInstructions).Sum(printInstructions.length)
+	return aoc.Lines(input).
+		TryMap(parseBarcode).
+		TryMap(barcode.findInstructions).
+		Map(printInstructions.length).
+		Fold(0, add)
 }
 
 // PartTwo solves the second problem of day 4 of Advent of Code 2026.
@@ -78,4 +82,8 @@ func (p printInstructions) addConstraint(position int, color byte) bool {
 
 func (p printInstructions) length() int {
 	return len(p)
+}
+
+func add(a, b int) int {
+	return a + b
 }
