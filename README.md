@@ -95,11 +95,21 @@ to automatically download your input for the day.
 
 ## Helpers
 
-This repository includes a `helpers` package with useful functions for
-implementing solutions to Advent of Code problems. Feel free to use any of them.
+The `aoc` package has helpers for the common steps of a solution. The
+scaffolding uses it.
 
-For examples on how to use them, look for functions that start with `Example`.
-These are actually unit tests, so you can be sure that they work as described.
+- `Lines`, `Sections`, `Split`, and `Fields` cut the input into a sequence.
+  `Map` parses each item. `Collect`, `Sum`, and `Count` return the result or the
+  first error.
+- `Ints` and `ScanInts` find the integers in a string.
+- `Vec` and `Grid` are a 2D vector and a rectangular grid.
+- `Abs`, `GCD`, and `LCM` do integer math.
+- `Run` and `Bench` run a solution on an input file in a test.
+
+Run `go doc ./aoc` for the full list.
+
+Existing solutions use the older `helpers` package. Do not use it in new
+solutions.
 
 ## Tests and benchmarks
 

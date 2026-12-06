@@ -1,58 +1,22 @@
 package d{{ printf "%02d" .Day }}
 
 import (
-	"log"
-	"os"
 	"testing"
 
-	"github.com/busser/adventofcode/helpers"
+	"github.com/busser/adventofcode/aoc"
 )
 
 func ExamplePartOne() {
-	file, err := os.Open("testdata/input.txt")
-	if err != nil {
-		log.Fatalf("could not open input file: %v", err)
-	}
-	defer file.Close()
-
-	if err := PartOne(file, os.Stdout); err != nil {
-		log.Fatalf("could not solve: %v", err)
-	}
+	aoc.Run(PartOne, "testdata/input.txt")
 	// Output: 👉 Write the answer here 👈
 }
 
 func ExamplePartTwo() {
-	file, err := os.Open("testdata/input.txt")
-	if err != nil {
-		log.Fatalf("could open input file: %v", err)
-	}
-	defer file.Close()
-
-	if err := PartTwo(file, os.Stdout); err != nil {
-		log.Fatalf("could not solve: %v", err)
-	}
+	aoc.Run(PartTwo, "testdata/input.txt")
 	// Output: 👉 Write the answer here 👈
 }
 
 func Benchmark(b *testing.B) {
-	testCases := map[string]struct {
-		solution  helpers.Solution
-		inputFile string
-	}{
-		"PartOne": {
-			solution:  helpers.SolutionFunc(PartOne),
-			inputFile: "testdata/input.txt",
-		},
-
-		"PartTwo": {
-			solution:  helpers.SolutionFunc(PartTwo),
-			inputFile: "testdata/input.txt",
-		},
-	}
-
-	for name, test := range testCases {
-		b.Run(name, func(b *testing.B) {
-			helpers.BenchmarkSolution(b, test.solution, test.inputFile)
-		})
-	}
+	b.Run("PartOne", aoc.Bench(PartOne, "testdata/input.txt"))
+	b.Run("PartTwo", aoc.Bench(PartTwo, "testdata/input.txt"))
 }

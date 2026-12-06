@@ -1,6 +1,6 @@
 module github.com/busser/adventofcode
 
-go 1.23
+go 1.27
 
 require (
 	github.com/google/go-cmp v0.5.9
